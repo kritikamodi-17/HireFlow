@@ -26,10 +26,12 @@ export async function POST(req: NextRequest) {
     const location = String(body.location ?? "Remote");
     const requiredSkills: string[] = Array.isArray(body.requiredSkills)
       ? body.requiredSkills.map(String)
-      : String(body.requiredSkills ?? "")
-          .split(",")
-          .map((s: string) => s.trim())
-          .filter(Boolean);
+      : Array.isArray(body.skills)
+        ? body.skills.map(String)
+        : String(body.requiredSkills ?? body.skills ?? "")
+            .split(",")
+            .map((s: string) => s.trim())
+            .filter(Boolean);
     const embedding = embedText(`${description} ${requiredSkills.join(" ")}`);
     const rows = await sql(
       `insert into jobs (tenant_id, title, description, location, status, required_skills, embedding, created_by)
@@ -50,6 +52,17 @@ export async function POST(req: NextRequest) {
         `insert into screening_questions (tenant_id, job_id, question_order, prompt)
          values ($1,$2,$3,$4)`,
         [user.tenant_id, job.id, i + 1, questions[i]],
+      );
+    }
+    // Seed free interview slots so candidates can book immediately
+    for (let s = 0; s < 6; s++) {
+      const start = new Date(Date.now() + (s + 1) * 24 * 60 * 60 * 1000);
+      start.setHours(10 + (s % 4), 0, 0, 0);
+      const end = new Date(start.getTime() + 45 * 60 * 1000);
+      await sql(
+        `insert into interview_slots (tenant_id, job_id, starts_at, ends_at)
+         values ($1,$2,$3,$4)`,
+        [user.tenant_id, job.id, start.toISOString(), end.toISOString()],
       );
     }
     return json(rows[0], 201);

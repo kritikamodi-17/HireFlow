@@ -63,8 +63,26 @@ export function skillOverlap(required: string[], candidateSkills: string[]): {
   return { overlap, missing, ratio };
 }
 
+export function extractYearsExperience(text: string): number | null {
+  const patterns = [
+    /(\d+)\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:relevant\s+)?experience/i,
+    /experience[:\s]+(\d+)\+?\s*(?:years?|yrs?)/i,
+    /(\d+)\+?\s*(?:years?|yrs?)\s+with/i,
+  ];
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
 export function scoreMatch(
-  job: { description: string; required_skills: string[]; embedding?: number[] },
+  job: {
+    description: string;
+    required_skills: string[];
+    embedding?: number[];
+    min_experience_years?: number | null;
+  },
   candidate: { resume_text: string; skills: string[]; embedding?: number[] },
 ): { score: number; explanation: string } {
   const jobVec = job.embedding?.length ? job.embedding : embedText(`${job.description} ${job.required_skills.join(" ")}`);
@@ -74,14 +92,14 @@ export function scoreMatch(
       : embedText(`${candidate.resume_text} ${candidate.skills.join(" ")}`);
   const semantic = cosineSimilarity(jobVec, candVec);
   const skills = skillOverlap(job.required_skills, candidate.skills);
-  const score = Math.max(0, Math.min(1, 0.55 * semantic + 0.45 * skills.ratio));
-  const explanation = [
-    `Semantic similarity ${(semantic * 100).toFixed(0)}%`,
-    skills.overlap.length
-      ? ` overlapping skills: ${skills.overlap.slice(0, 6).join(", ")}`
-      : " limited skill overlap",
-    skills.missing.length ? `; missing: ${skills.missing.slice(0, 4).join(", ")}` : "",
-  ].join("");
+  const years = extractYearsExperience(candidate.resume_text);
+  const minYears = job.min_experience_years ?? 0;
+  const expFit =
+    years == null ? 0.7 : years >= minYears ? 1 : Math.max(0.2, years / Math.max(minYears, 1));
+  const score = Math.max(0, Math.min(1, 0.45 * semantic + 0.4 * skills.ratio + 0.15 * expFit));
+  const skillPart = `${skills.overlap.length}/${Math.max(job.required_skills.length, 1)} skills match`;
+  const expPart = years != null ? `${years} yrs exp` : "exp not stated";
+  const explanation = `${skillPart}, ${expPart}`;
   return { score: Number(score.toFixed(4)), explanation };
 }
 

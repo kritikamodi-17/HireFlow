@@ -21,14 +21,16 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   return withAuth(req, async (user) => {
     const body = await req.json().catch(() => ({}));
-    const name = String(body.name ?? "").trim();
+    const name = String(body.name ?? body.title ?? "Outreach campaign").trim();
     const channel = String(body.channel ?? "EMAIL").toUpperCase();
-    const templateBody = String(body.templateBody ?? body.template_body ?? "").trim();
+    const templateBody = String(
+      body.templateBody ?? body.template_body ?? body.template ?? "",
+    ).trim();
     const jobId = body.jobId ? String(body.jobId) : null;
     const candidateIds: string[] = Array.isArray(body.candidateIds)
       ? body.candidateIds.map(String)
       : [];
-    if (!name || !templateBody) return error("name and templateBody required");
+    if (!templateBody) return error("templateBody (or template) required");
     if (channel !== "SMS" && channel !== "EMAIL") return error("channel must be SMS or EMAIL");
     if (candidateIds.length === 0) return error("Select at least one candidate");
 

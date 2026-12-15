@@ -32,8 +32,8 @@ function pick<T>(arr: T[], i: number): T {
   return arr[i % arr.length];
 }
 
-function resumeFor(name: string, skills: string[], title: string): string {
-  return `${name} is an experienced ${title.toLowerCase()} with deep work in ${skills.join(", ")}.
+function resumeFor(name: string, skills: string[], title: string, years: number): string {
+  return `${name} is an experienced ${title.toLowerCase()} with ${years} years of experience and deep work in ${skills.join(", ")}.
 Built production systems, collaborated across product and design, and shipped measurable outcomes.
 Comfortable with remote collaboration, code review, and mentoring. Open to new opportunities.`;
 }
@@ -77,10 +77,22 @@ export async function seedDatabase(): Promise<void> {
 
   // ~20 jobs across tenants (majority on acme)
   const jobs: { id: string; tenant_id: string; title: string; skills: string[]; description: string }[] = [];
+  // Map titles to sensible skill pools (not round-robin mismatch)
+  const titleSkillIndex = (title: string, fallback: number): number => {
+    const t = title.toLowerCase();
+    if (t.includes("frontend") || t.includes("mobile") || t.includes("growth")) return 0;
+    if (t.includes("backend") || t.includes("platform") || t.includes("security") || t.includes("qa") || t.includes("sre") || t.includes("infra")) return 1;
+    if (t.includes("data") || t.includes("ml") || t.includes("ai") || t.includes("analytics")) return 2;
+    if (t.includes("devops") || t.includes("staff") || t.includes("solutions") || t.includes("full-stack")) return 3;
+    if (t.includes("product") || t.includes("manager") || t.includes("success")) return 4;
+    if (t.includes("recruiter")) return 5;
+    return fallback % SKILL_POOLS.length;
+  };
+
   for (let i = 0; i < 20; i++) {
     const tenant_id = i < 12 ? acme : tenantIds[1 + (i % 2)];
     const title = JOB_TITLES[i];
-    const skills = pick(SKILL_POOLS, i);
+    const skills = SKILL_POOLS[titleSkillIndex(title, i)];
     const description = `We are hiring a ${title} to join our team. You will own delivery across ${skills.join(", ")}.
 Ideal candidates bring strong communication, ownership, and production experience.`;
     const embedding = embedText(`${description} ${skills.join(" ")}`);
@@ -136,7 +148,8 @@ Ideal candidates bring strong communication, ownership, and production experienc
     const name = `${first} ${last}`;
     const skills = pick(SKILL_POOLS, i + 3);
     const title = pick(JOB_TITLES, i + 5);
-    const resume = resumeFor(name, skills, title);
+    const years = 2 + (i % 8);
+    const resume = resumeFor(name, skills, title, years);
     const email = `${first.toLowerCase()}.${last.toLowerCase()}${i}@example.com`;
     const embedding = embedText(`${resume} ${skills.join(" ")}`);
     const rows = await sql<{ id: string }>(
