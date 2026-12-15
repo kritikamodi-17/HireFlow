@@ -1,5 +1,8 @@
 # HireFlow
 
+[![CI](https://github.com/kritikamodi-17/HireFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/kritikamodi-17/HireFlow/actions/workflows/ci.yml)
+
+
 **Multi-tenant AI recruiting & talent-engagement platform** — a portfolio-grade mini Sense (sensehq.com) for a backend SDE I (Java / Spring Boot) role.
 
 HireFlow demonstrates the systems Sense job posts ask for: Spring modular services, multi-tenancy, Kafka event pipelines, MySQL + Redis, semantic candidate–job ranking, AI screening, outreach automation, and AWS-ready packaging — all free/local with simulated messaging (no paid APIs).
@@ -199,10 +202,17 @@ Seed size: **3 tenants**, **~20 jobs**, **~500 candidates**.
 
 ```bash
 cd backend && mvn -B test
-cd web && npm test && npm run build
+cd web && npm run lint && npm test && npm run build
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs backend Maven tests and the Next.js build on every push/PR.
+GitHub Actions runs two jobs on every push/PR to `main`:
+
+| Job | What it runs |
+|-----|----------------|
+| **Backend (Maven)** | `mvn test` + package (Java 21, embedded profile) |
+| **Web demo (Next.js)** | `npm ci`, `npm run lint`, `npm run build` |
+
+The UI lives in `web/` (Next.js). There is no separate Vite frontend.
 
 ---
 
