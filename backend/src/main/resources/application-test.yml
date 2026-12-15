@@ -12,6 +12,9 @@ spring:
       - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
   cache:
     type: caffeine
+  task:
+    scheduling:
+      enabled: false
 
 hireflow:
   events:
@@ -22,3 +25,7 @@ hireflow:
     enabled: true
   jwt:
     secret: test-secret-key-for-hireflow-unit-integration-tests
+  outbox:
+    poll-ms: 3600000
+  webhooks:
+    retry-delay-ms: 3600000

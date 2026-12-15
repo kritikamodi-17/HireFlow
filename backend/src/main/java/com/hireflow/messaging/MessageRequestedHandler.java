@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -52,7 +53,7 @@ public class MessageRequestedHandler {
         }
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void handle(String topic, String eventId, String payload) {
         idempotentConsumer.tryProcess(eventId, topic, () -> process(payload));
     }

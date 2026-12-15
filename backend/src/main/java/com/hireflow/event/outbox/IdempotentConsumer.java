@@ -2,6 +2,7 @@ package com.hireflow.event.outbox;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -16,7 +17,12 @@ public class IdempotentConsumer {
         this.repository = repository;
     }
 
-    @Transactional
+    /**
+     * REQUIRES_NEW so a duplicate-key race (caught below) cannot mark an outer outbox
+     * transaction rollback-only.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW,
+            noRollbackFor = DataIntegrityViolationException.class)
     public boolean tryProcess(String eventId, String topic, Runnable handler) {
         if (repository.existsByEventId(eventId)) {
             return false;
