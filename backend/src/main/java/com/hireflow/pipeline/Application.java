@@ -9,6 +9,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
@@ -44,6 +45,16 @@ public class Application {
     @Column(name = "hired_at")
     private Instant hiredAt;
 
+    @Lob
+    @Column(name = "voice_transcript", columnDefinition = "CLOB")
+    private String voiceTranscript;
+
+    @Column(name = "voice_score")
+    private Double voiceScore;
+
+    @Column(name = "voice_completed_at")
+    private Instant voiceCompletedAt;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getTenantId() { return tenantId; }
@@ -62,4 +73,10 @@ public class Application {
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
     public Instant getHiredAt() { return hiredAt; }
     public void setHiredAt(Instant hiredAt) { this.hiredAt = hiredAt; }
+    public String getVoiceTranscript() { return voiceTranscript; }
+    public void setVoiceTranscript(String voiceTranscript) { this.voiceTranscript = voiceTranscript; }
+    public Double getVoiceScore() { return voiceScore; }
+    public void setVoiceScore(Double voiceScore) { this.voiceScore = voiceScore; }
+    public Instant getVoiceCompletedAt() { return voiceCompletedAt; }
+    public void setVoiceCompletedAt(Instant voiceCompletedAt) { this.voiceCompletedAt = voiceCompletedAt; }
 }

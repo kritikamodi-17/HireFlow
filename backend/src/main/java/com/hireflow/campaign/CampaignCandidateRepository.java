@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface CampaignCandidateRepository extends JpaRepository<CampaignCandidate, Long> {
     List<CampaignCandidate> findByCampaignId(Long campaignId);
+    List<CampaignCandidate> findByTenantIdAndCandidateId(Long tenantId, Long candidateId);
 
     @Query("""
             select cc from CampaignCandidate cc

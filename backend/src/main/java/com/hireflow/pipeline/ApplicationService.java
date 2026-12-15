@@ -17,6 +17,8 @@ import com.hireflow.common.AuditService;
 import com.hireflow.common.TenantContext;
 import com.hireflow.event.outbox.OutboxService;
 import com.hireflow.job.JobService;
+import com.hireflow.notification.NotificationService;
+import com.hireflow.webhook.WebhookDispatchService;
 
 @Service
 public class ApplicationService {
@@ -27,6 +29,8 @@ public class ApplicationService {
     private final OutboxService outboxService;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final NotificationService notificationService;
+    private final WebhookDispatchService webhookDispatchService;
 
     public ApplicationService(
             ApplicationRepository applicationRepository,
@@ -34,13 +38,17 @@ public class ApplicationService {
             JobService jobService,
             OutboxService outboxService,
             AuditService auditService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            NotificationService notificationService,
+            WebhookDispatchService webhookDispatchService) {
         this.applicationRepository = applicationRepository;
         this.candidateRepository = candidateRepository;
         this.jobService = jobService;
         this.outboxService = outboxService;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
+        this.notificationService = notificationService;
+        this.webhookDispatchService = webhookDispatchService;
     }
 
     @Transactional(readOnly = true)
@@ -77,6 +85,7 @@ public class ApplicationService {
         }
         applicationRepository.save(app);
         publishStageChanged(app, previous);
+        webhookDispatchService.enqueueApplicationStageChanged(app, previous);
         auditService.log("STAGE_CHANGE", "Application", app.getId(), previous + " -> " + stage);
         Candidate c = candidateRepository.findByIdAndTenantId(app.getCandidateId(), tenantId).orElse(null);
         return new PipelineItemResponse(
@@ -101,6 +110,11 @@ public class ApplicationService {
         app.setSource(source);
         Application saved = applicationRepository.save(app);
         publishApplied(saved);
+        notificationService.emit(tenantId, "applicant.created", Map.of(
+                "applicationId", saved.getId(),
+                "jobId", jobId,
+                "candidateId", candidateId,
+                "stage", saved.getStage().name()));
         return saved;
     }
 

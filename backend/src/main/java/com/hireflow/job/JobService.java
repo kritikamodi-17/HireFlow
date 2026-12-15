@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,6 +12,8 @@ import com.hireflow.common.ApiException;
 import com.hireflow.common.AuditService;
 import com.hireflow.common.TenantContext;
 import com.hireflow.matching.EmbeddingProvider;
+import com.hireflow.matching.MatchResult;
+import com.hireflow.rediscovery.RediscoveryService;
 
 @Service
 public class JobService {
@@ -18,11 +21,17 @@ public class JobService {
     private final JobRepository jobRepository;
     private final EmbeddingProvider embeddingProvider;
     private final AuditService auditService;
+    private final RediscoveryService rediscoveryService;
 
-    public JobService(JobRepository jobRepository, EmbeddingProvider embeddingProvider, AuditService auditService) {
+    public JobService(
+            JobRepository jobRepository,
+            EmbeddingProvider embeddingProvider,
+            AuditService auditService,
+            @Lazy RediscoveryService rediscoveryService) {
         this.jobRepository = jobRepository;
         this.embeddingProvider = embeddingProvider;
         this.auditService = auditService;
+        this.rediscoveryService = rediscoveryService;
     }
 
     @Transactional(readOnly = true)
@@ -47,7 +56,8 @@ public class JobService {
         job.setEmbedding(embeddingProvider.embed(embeddingText(job)));
         Job saved = jobRepository.save(job);
         auditService.log("CREATE", "Job", saved.getId(), saved.getTitle());
-        return JobResponse.from(saved);
+        List<MatchResult> rediscovery = rediscoveryService.findPastMatches(tenantId, saved, 20);
+        return JobResponse.from(saved, rediscovery);
     }
 
     @Transactional

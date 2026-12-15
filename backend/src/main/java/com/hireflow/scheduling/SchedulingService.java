@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.hireflow.common.ApiException;
 import com.hireflow.job.JobRepository;
+import com.hireflow.notification.NotificationService;
 import com.hireflow.pipeline.Application;
 import com.hireflow.pipeline.ApplicationRepository;
 import com.hireflow.pipeline.ApplicationStage;
@@ -26,18 +27,21 @@ public class SchedulingService {
     private final InterviewSlotRepository slotRepository;
     private final InterviewReminderRepository reminderRepository;
     private final ApplicationRepository applicationRepository;
+    private final NotificationService notificationService;
 
     public SchedulingService(
             TenantRepository tenantRepository,
             JobRepository jobRepository,
             InterviewSlotRepository slotRepository,
             InterviewReminderRepository reminderRepository,
-            ApplicationRepository applicationRepository) {
+            ApplicationRepository applicationRepository,
+            NotificationService notificationService) {
         this.tenantRepository = tenantRepository;
         this.jobRepository = jobRepository;
         this.slotRepository = slotRepository;
         this.reminderRepository = reminderRepository;
         this.applicationRepository = applicationRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional(readOnly = true)
@@ -83,6 +87,12 @@ public class SchedulingService {
 
         app.setStage(ApplicationStage.INTERVIEW);
         applicationRepository.save(app);
+
+        notificationService.emit(tenant.getId(), "interview.booked", Map.of(
+                "slotId", slot.getId(),
+                "applicationId", applicationId,
+                "jobId", jobId,
+                "startsAt", slot.getStartsAt().toString()));
 
         return Map.of(
                 "slotId", slot.getId(),
