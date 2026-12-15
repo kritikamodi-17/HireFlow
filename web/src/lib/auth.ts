@@ -2,11 +2,10 @@ import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
+import { getJwtSecretBytes } from "./crypto-secret";
 import { sql, ensureSeeded } from "./db";
 
 const COOKIE = "hireflow_token";
-const secret = () =>
-  new TextEncoder().encode(process.env.JWT_SECRET?.trim() || "hireflow-demo-secret-change-me");
 
 export type AuthUser = {
   id: string;
@@ -25,6 +24,7 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 }
 
 export async function signToken(user: AuthUser): Promise<string> {
+  const secret = await getJwtSecretBytes();
   return new SignJWT({
     sub: user.id,
     tenant_id: user.tenant_id,
@@ -35,12 +35,13 @@ export async function signToken(user: AuthUser): Promise<string> {
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
-    .sign(secret());
+    .sign(secret);
 }
 
 export async function verifyToken(token: string): Promise<AuthUser | null> {
   try {
-    const { payload } = await jwtVerify(token, secret());
+    const secret = await getJwtSecretBytes();
+    const { payload } = await jwtVerify(token, secret);
     if (!payload.sub || !payload.tenant_id || !payload.email) return null;
     return {
       id: String(payload.sub),
@@ -78,7 +79,9 @@ export class AuthError extends Error {
   }
 }
 
-export async function findUserByEmail(email: string): Promise<(AuthUser & { password_hash: string }) | null> {
+export async function findUserByEmail(
+  email: string,
+): Promise<(AuthUser & { password_hash: string }) | null> {
   const rows = await sql<AuthUser & { password_hash: string }>(
     `select id, tenant_id, email, full_name, role, password_hash from users where lower(email) = lower($1) limit 1`,
     [email],

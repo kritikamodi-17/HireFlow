@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "seed": "tsx scripts/seed.ts",
-    "migrate": "node scripts/migrate.mjs"
+    "migrate": "node scripts/migrate.mjs",
+    "test": "node scripts/unit-tests.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

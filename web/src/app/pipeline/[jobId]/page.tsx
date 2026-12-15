@@ -22,6 +22,7 @@ type Card = {
   match_score: number;
   full_name: string;
   email: string;
+  voice_score?: number | null;
 };
 
 function Column({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -46,7 +47,13 @@ function Column({ id, title, children }: { id: string; title: string; children: 
   );
 }
 
-function CardItem({ card }: { card: Card }) {
+function CardItem({
+  card,
+  onVoice,
+}: {
+  card: Card;
+  onVoice: (id: string) => void;
+}) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: card.id,
     data: { stage: card.stage },
@@ -58,14 +65,23 @@ function CardItem({ card }: { card: Card }) {
     border: "1px solid var(--slate-200)",
     borderRadius: 10,
     padding: "0.7rem",
-    cursor: "grab",
   };
   return (
-    <div ref={setNodeRef} style={style} {...listeners} {...attributes}>
-      <div style={{ fontWeight: 600 }}>{card.full_name}</div>
-      <div className="muted" style={{ fontSize: "0.8rem" }}>
-        {Math.round(card.match_score * 100)}% match
+    <div ref={setNodeRef} style={style}>
+      <div {...listeners} {...attributes} style={{ cursor: "grab" }}>
+        <div style={{ fontWeight: 600 }}>{card.full_name}</div>
+        <div className="muted" style={{ fontSize: "0.8rem" }}>
+          {Math.round(card.match_score * 100)}% match
+          {card.voice_score != null ? ` · voice ${Math.round(card.voice_score)}` : ""}
+        </div>
       </div>
+      <button
+        className="btn secondary"
+        style={{ marginTop: 8, width: "100%", fontSize: "0.75rem", padding: "0.35rem 0.5rem" }}
+        onClick={() => onVoice(card.id)}
+      >
+        AI voice screen
+      </button>
     </div>
   );
 }
@@ -75,6 +91,9 @@ export default function PipelinePage() {
   const [title, setTitle] = useState("Pipeline");
   const [stages, setStages] = useState<string[]>([]);
   const [columns, setColumns] = useState<Record<string, Card[]>>({});
+  const [voiceResult, setVoiceResult] = useState<{ name?: string; score?: number; transcript?: string } | null>(
+    null,
+  );
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   async function load() {
@@ -120,22 +139,43 @@ export default function PipelinePage() {
     });
   }
 
+  async function runVoice(applicationId: string) {
+    const res = await fetch(`/api/v1/applications/${applicationId}/voice-screen`, {
+      method: "POST",
+      headers: authHeaders(),
+    });
+    const data = await res.json();
+    setVoiceResult({
+      score: data.voiceScore,
+      transcript: data.transcript,
+    });
+    await load();
+  }
+
   return (
     <AppShell title={title}>
       <p className="muted" style={{ marginTop: 0 }}>
-        Drag candidates between stages.
+        Drag candidates between stages. Trigger a simulated Conversational Voice AI screen from any card.
       </p>
       <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={onDragEnd}>
         <div style={{ display: "flex", gap: "0.75rem", overflowX: "auto", paddingBottom: "1rem" }}>
           {stages.map((stage) => (
             <Column key={stage} id={stage} title={stage}>
               {(columns[stage] || []).map((card) => (
-                <CardItem key={card.id} card={card} />
+                <CardItem key={card.id} card={card} onVoice={runVoice} />
               ))}
             </Column>
           ))}
         </div>
       </DndContext>
+      {voiceResult ? (
+        <div className="card" style={{ padding: "1rem", marginTop: "1rem" }}>
+          <strong>Voice screen result — score {voiceResult.score}/100</strong>
+          <pre style={{ whiteSpace: "pre-wrap", fontSize: "0.85rem", marginBottom: 0 }}>
+            {voiceResult.transcript}
+          </pre>
+        </div>
+      ) : null}
     </AppShell>
   );
 }

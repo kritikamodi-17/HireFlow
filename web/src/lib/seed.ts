@@ -1,4 +1,5 @@
 import { hashPassword } from "./auth";
+import { getDemoPassword } from "./crypto-secret";
 import { sql } from "./db";
 import { embedText, extractSkills, scoreMatch } from "./matching";
 
@@ -39,7 +40,8 @@ Comfortable with remote collaboration, code review, and mentoring. Open to new o
 }
 
 export async function seedDatabase(): Promise<void> {
-  const passwordHash = await hashPassword("Demo@12345");
+  const demoPassword = await getDemoPassword();
+  const passwordHash = await hashPassword(demoPassword);
 
   const tenants = [
     { name: "Acme Recruiting", slug: "acme" },
@@ -203,6 +205,35 @@ Ideal candidates bring strong communication, ownership, and production experienc
     }
   }
 
+  // Per-channel templates
+  const templates = [
+    {
+      channel: "EMAIL",
+      name: "Role intro",
+      body: "Hi {{firstName}}, we have an opening for {{jobTitle}} at {{company}}. Interested in a quick chat?",
+    },
+    {
+      channel: "SMS",
+      name: "SMS nudge",
+      body: "Hi {{firstName}} — {{company}} hiring {{jobTitle}}. Reply YES to learn more.",
+    },
+    {
+      channel: "WHATSAPP",
+      name: "WhatsApp intro",
+      body: "Hey {{firstName}}! {{company}} is hiring a {{jobTitle}}. Tap reply if you'd like details.",
+    },
+  ];
+  for (const t of templates) {
+    for (const tenantId of tenantIds) {
+      await sql(
+        `insert into message_templates (tenant_id, channel, name, body)
+         values ($1,$2,$3,$4)
+         on conflict (tenant_id, channel, name) do nothing`,
+        [tenantId, t.channel, t.name, t.body],
+      );
+    }
+  }
+
   // Sample campaign + messages
   const campaign = await sql<{ id: string }>(
     `insert into campaigns (tenant_id, job_id, name, channel, template_body, status, created_by)
@@ -211,7 +242,7 @@ Ideal candidates bring strong communication, ownership, and production experienc
       acme,
       acmeJobs[0]?.id ?? null,
       "Spring outreach",
-      "Hi {{name}}, we have an exciting role that matches your background. Interested in a quick chat?",
+      "Hi {{firstName}}, we have an exciting role that matches your background. Interested in a quick chat?",
       userIds[0],
     ],
   );

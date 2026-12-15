@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { error, json, withAuth } from "@/lib/api";
 import { sql } from "@/lib/db";
+import { enqueueStageChangeWebhooks, processWebhookDeliveries } from "@/lib/webhooks";
 
 type Ctx = { params: Promise<{ jobId: string }> };
 
@@ -17,6 +18,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 
     const apps = await sql(
       `select a.id, a.stage, a.match_score, a.match_explanation, a.updated_at,
+              a.voice_score, a.voice_completed_at,
               c.id as candidate_id, c.full_name, c.email, c.skills
        from applications a
        join candidates c on c.id = a.candidate_id
@@ -42,6 +44,12 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     const stage = String(body.stage ?? "");
     if (!applicationId || !STAGES.includes(stage)) return error("applicationId and valid stage required");
 
+    const before = await sql<{ stage: string }>(
+      `select stage from applications where id = $1 and job_id = $2 and tenant_id = $3`,
+      [applicationId, jobId, user.tenant_id],
+    );
+    if (!before[0]) return error("Not found", 404);
+
     const rows = await sql(
       `update applications
        set stage = $3,
@@ -52,6 +60,16 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
       [applicationId, jobId, stage, user.tenant_id],
     );
     if (!rows[0]) return error("Not found", 404);
+
+    await enqueueStageChangeWebhooks({
+      tenantId: user.tenant_id,
+      applicationId,
+      jobId,
+      stage,
+      previousStage: before[0].stage,
+    });
+    await processWebhookDeliveries(10);
+
     return json(rows[0]);
   });
 }

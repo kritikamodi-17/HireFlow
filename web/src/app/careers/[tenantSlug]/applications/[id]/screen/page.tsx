@@ -8,16 +8,27 @@ type Q = { question_order: number; prompt: string };
 
 export default function ScreenPage() {
   const params = useParams<{ tenantSlug: string; id: string }>();
+  const [token, setToken] = useState("");
+  useEffect(() => {
+    setToken(new URLSearchParams(window.location.search).get("token") || "");
+  }, []);
   const [questions, setQuestions] = useState<Q[]>([]);
   const [answers, setAnswers] = useState<{ q: string; a: string }[]>([]);
   const [current, setCurrent] = useState("");
   const [answer, setAnswer] = useState("");
   const [complete, setComplete] = useState(false);
   const [interviewUrl, setInterviewUrl] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch(`/api/v1/careers/${params.tenantSlug}/applications/${params.id}/screen`)
-      .then((r) => r.json())
+    fetch(
+      `/api/v1/careers/${params.tenantSlug}/applications/${params.id}/screen?token=${encodeURIComponent(token)}`,
+    )
+      .then(async (r) => {
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || "Unauthorized");
+        return d;
+      })
       .then((d) => {
         setQuestions(d.questions || []);
         setAnswers(d.answers || []);
@@ -25,20 +36,29 @@ export default function ScreenPage() {
         const next = (d.questions || [])[(d.answers || []).length]?.prompt;
         setCurrent(next || "");
         if (d.screeningComplete) {
-          setInterviewUrl(`/careers/${params.tenantSlug}/applications/${params.id}/interview`);
+          setInterviewUrl(
+            `/careers/${params.tenantSlug}/applications/${params.id}/interview?token=${encodeURIComponent(token)}`,
+          );
         }
       })
-      .catch(() => undefined);
-  }, [params.tenantSlug, params.id]);
+      .catch((e) => setError(e.message));
+  }, [params.tenantSlug, params.id, token]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const res = await fetch(`/api/v1/careers/${params.tenantSlug}/applications/${params.id}/screen`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: current, answer }),
-    });
+    const res = await fetch(
+      `/api/v1/careers/${params.tenantSlug}/applications/${params.id}/screen?token=${encodeURIComponent(token)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: current, answer, token }),
+      },
+    );
     const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Failed");
+      return;
+    }
     setAnswers(data.answers || []);
     setComplete(!!data.screeningComplete);
     setInterviewUrl(data.interviewUrl);
@@ -50,6 +70,7 @@ export default function ScreenPage() {
     <main style={{ maxWidth: 680, margin: "0 auto", padding: "2rem 1.25rem" }}>
       <h1 style={{ color: "var(--teal)" }}>AI screening chat</h1>
       <p className="muted">Answer a few quick questions about your fit.</p>
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
       <div className="card" style={{ padding: "1.25rem", display: "grid", gap: "0.85rem" }}>
         {answers.map((a, i) => (

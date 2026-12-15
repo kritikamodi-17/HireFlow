@@ -33,9 +33,10 @@ export default function CampaignsPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [form, setForm] = useState({
     name: "Outreach wave",
-    channel: "EMAIL",
+    channel: "WHATSAPP",
     jobId: "",
-    templateBody: "Hi {{name}}, we have a role that fits your background. Interested?",
+    templateBody:
+      "Hi {{firstName}}, {{company}} is hiring for {{jobTitle}}. Interested in a quick chat?",
   });
 
   async function load() {
@@ -77,7 +78,10 @@ export default function CampaignsPage() {
   }
 
   async function runFollowups() {
-    await fetch("/api/v1/internal/run-followups", { method: "POST" });
+    await fetch("/api/v1/internal/run-followups", {
+      method: "POST",
+      headers: authHeaders(),
+    });
     if (messages.length && campaigns[0]) await viewMessages(campaigns[0].id);
     else await load();
   }
@@ -166,7 +170,11 @@ export default function CampaignsPage() {
               <select className="select" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })}>
                 <option value="EMAIL">EMAIL</option>
                 <option value="SMS">SMS</option>
+                <option value="WHATSAPP">WHATSAPP</option>
               </select>
+              <p className="muted" style={{ margin: 0, fontSize: "0.8rem" }}>
+                Variables: {"{{firstName}}"}, {"{{jobTitle}}"}, {"{{company}}"}, {"{{name}}"}
+              </p>
               <select className="select" value={form.jobId} onChange={(e) => setForm({ ...form, jobId: e.target.value })}>
                 <option value="">No job</option>
                 {jobs.map((j) => (

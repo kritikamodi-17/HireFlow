@@ -1,7 +1,9 @@
 import { NextRequest } from "next/server";
 import { error, json, withPublic } from "@/lib/api";
+import { newAccessToken } from "@/lib/crypto-secret";
 import { sql } from "@/lib/db";
 import { embedText, extractSkills, scoreMatch } from "@/lib/matching";
+import { publishNotification } from "@/lib/notifications";
 
 type Ctx = { params: Promise<{ tenantSlug: string; jobId: string }> };
 
@@ -48,16 +50,20 @@ async function readResumeText(req: NextRequest): Promise<{
 export async function POST(req: NextRequest, ctx: Ctx) {
   return withPublic(req, async () => {
     const { tenantSlug, jobId } = await ctx.params;
-    const tenants = await sql<{ id: string }>(`select id from tenants where slug = $1`, [tenantSlug]);
+    const tenants = await sql<{ id: string; name: string }>(
+      `select id, name from tenants where slug = $1`,
+      [tenantSlug],
+    );
     if (!tenants[0]) return error("Tenant not found", 404);
     const tenantId = tenants[0].id;
 
     const jobs = await sql<{
       id: string;
+      title: string;
       description: string;
       required_skills: string[];
       embedding: number[];
-    }>(`select id, description, required_skills, embedding from jobs where id = $1 and tenant_id = $2`, [
+    }>(`select id, title, description, required_skills, embedding from jobs where id = $1 and tenant_id = $2`, [
       jobId,
       tenantId,
     ]);
@@ -76,6 +82,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       `select id from candidates where tenant_id = $1 and lower(email) = lower($2)`,
       [tenantId, email],
     );
+
     let candidateId = existing[0]?.id;
     if (!candidateId) {
       const created = await sql<{ id: string }>(
@@ -85,32 +92,43 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       );
       candidateId = created[0].id;
     } else {
-      await sql(
-        `update candidates set full_name = $2, phone = coalesce($3, phone), resume_text = $4, skills = $5, embedding = $6
-         where id = $1`,
-        [candidateId, fullName, phone || null, resumeText, skills, embedding],
+      // Do not overwrite another person's profile via public apply.
+      const existingApp = await sql<{ id: string }>(
+        `select id from applications where job_id = $1 and candidate_id = $2`,
+        [jobId, candidateId],
       );
+      if (existingApp[0]) {
+        return error(
+          "An application already exists for this email. Use the access link from your confirmation email.",
+          409,
+        );
+      }
     }
 
+    const accessToken = newAccessToken();
     const app = await sql<{ id: string }>(
       `insert into applications
-        (tenant_id, job_id, candidate_id, stage, match_score, match_explanation, resume_text)
-       values ($1,$2,$3,'APPLIED',$4,$5,$6)
-       on conflict (job_id, candidate_id) do update set
-         resume_text = excluded.resume_text,
-         match_score = excluded.match_score,
-         match_explanation = excluded.match_explanation,
-         updated_at = now()
+        (tenant_id, job_id, candidate_id, stage, match_score, match_explanation, resume_text, access_token)
+       values ($1,$2,$3,'APPLIED',$4,$5,$6,$7)
        returning id`,
-      [tenantId, jobId, candidateId, scored.score, scored.explanation, resumeText],
+      [tenantId, jobId, candidateId, scored.score, scored.explanation, resumeText, accessToken],
     );
+
+    await publishNotification({
+      tenantId,
+      eventType: "applicant.created",
+      title: `New applicant: ${fullName}`,
+      body: `Applied to ${jobs[0].title}`,
+      payload: { applicationId: app[0].id, jobId, email },
+    });
 
     return json(
       {
         applicationId: app[0].id,
+        accessToken,
         matchScore: scored.score,
-        screenUrl: `/careers/${tenantSlug}/applications/${app[0].id}/screen`,
-        interviewUrl: `/careers/${tenantSlug}/applications/${app[0].id}/interview`,
+        screenUrl: `/careers/${tenantSlug}/applications/${app[0].id}/screen?token=${accessToken}`,
+        interviewUrl: `/careers/${tenantSlug}/applications/${app[0].id}/interview?token=${accessToken}`,
       },
       201,
     );

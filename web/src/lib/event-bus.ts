@@ -1,4 +1,6 @@
+import { renderTemplate } from "./crypto-secret";
 import { sql } from "./db";
+import { publishNotification } from "./notifications";
 
 type EventName = "message-requested" | "message-sent" | "follow-up-due";
 
@@ -65,7 +67,6 @@ export function ensureEventHandlers() {
   eventBus.on("message-sent", async (event) => {
     const id = String(event.payload.messageId ?? "");
     if (!id) return;
-    // Simulate occasional inbound reply for demo realism.
     const rows = await sql<{
       tenant_id: string;
       candidate_id: string | null;
@@ -90,16 +91,31 @@ export function ensureEventHandlers() {
           msg.candidate_id,
           msg.application_id,
           msg.channel,
-          "recruiter@acme.com",
+          "recruiterinbox@hireflow.local",
           msg.channel === "EMAIL" ? "Re: Your opportunity" : null,
           "Thanks for reaching out — I'm interested. When can we talk?",
         ],
       );
       await sql(`update message_logs set status = 'DELIVERED' where id = $1`, [id]);
+      await publishNotification({
+        tenantId: msg.tenant_id,
+        eventType: "message.replied",
+        title: "Candidate replied",
+        body: `Inbound ${msg.channel} reply received`,
+        payload: { candidateId: msg.candidate_id, channel: msg.channel },
+      });
     } else {
       await sql(`update message_logs set status = 'DELIVERED' where id = $1`, [id]);
     }
   });
+}
+
+function addressForChannel(
+  channel: string,
+  r: { email: string; phone: string | null; full_name: string },
+): string {
+  if (channel === "SMS" || channel === "WHATSAPP") return r.phone || r.email;
+  return r.email;
 }
 
 export async function queueCampaignMessages(campaignId: string) {
@@ -107,12 +123,28 @@ export async function queueCampaignMessages(campaignId: string) {
   const campaigns = await sql<{
     id: string;
     tenant_id: string;
-    channel: "SMS" | "EMAIL";
+    channel: "SMS" | "EMAIL" | "WHATSAPP";
     template_body: string;
     name: string;
-  }>(`select id, tenant_id, channel, template_body, name from campaigns where id = $1`, [campaignId]);
+    job_id: string | null;
+  }>(`select id, tenant_id, channel, template_body, name, job_id from campaigns where id = $1`, [
+    campaignId,
+  ]);
   const campaign = campaigns[0];
   if (!campaign) return;
+
+  let jobTitle = "";
+  let company = "";
+  if (campaign.job_id) {
+    const jobs = await sql<{ title: string }>(`select title from jobs where id = $1`, [
+      campaign.job_id,
+    ]);
+    jobTitle = jobs[0]?.title ?? "";
+  }
+  const tenants = await sql<{ name: string }>(`select name from tenants where id = $1`, [
+    campaign.tenant_id,
+  ]);
+  company = tenants[0]?.name ?? "";
 
   const recipients = await sql<{
     candidate_id: string;
@@ -124,13 +156,19 @@ export async function queueCampaignMessages(campaignId: string) {
     `select cr.candidate_id, cr.application_id, c.email, c.phone, c.full_name
      from campaign_recipients cr
      join candidates c on c.id = cr.candidate_id
-     where cr.campaign_id = $1`,
-    [campaignId],
+     where cr.campaign_id = $1 and cr.tenant_id = $2 and c.tenant_id = $2`,
+    [campaignId, campaign.tenant_id],
   );
 
   for (const r of recipients) {
-    const to = campaign.channel === "SMS" ? r.phone || r.email : r.email;
-    const body = campaign.template_body.replaceAll("{{name}}", r.full_name);
+    const firstName = r.full_name.split(/\s+/)[0] || r.full_name;
+    const to = addressForChannel(campaign.channel, r);
+    const body = renderTemplate(campaign.template_body, {
+      firstName,
+      name: r.full_name,
+      jobTitle,
+      company,
+    });
     const inserted = await sql<{ id: string }>(
       `insert into message_logs
         (tenant_id, campaign_id, candidate_id, application_id, channel, to_address, subject, body, status, follow_up_at)
@@ -155,7 +193,16 @@ export async function queueCampaignMessages(campaignId: string) {
 
 export async function runFollowups() {
   ensureEventHandlers();
-  const due = await sql<{ id: string; tenant_id: string; channel: string; to_address: string; body: string; candidate_id: string | null; application_id: string | null; campaign_id: string | null }>(
+  const due = await sql<{
+    id: string;
+    tenant_id: string;
+    channel: string;
+    to_address: string;
+    body: string;
+    candidate_id: string | null;
+    application_id: string | null;
+    campaign_id: string | null;
+  }>(
     `select id, tenant_id, channel, to_address, body, candidate_id, application_id, campaign_id
      from message_logs
      where follow_up_sent = false

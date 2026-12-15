@@ -13,9 +13,20 @@ type Job = {
   application_count?: number;
 };
 
+type Rediscovery = {
+  candidateId: string;
+  fullName: string;
+  email: string;
+  matchScore: number;
+  matchExplanation: string;
+};
+
 export default function JobsPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [open, setOpen] = useState(false);
+  const [rediscovery, setRediscovery] = useState<{ jobId: string; matches: Rediscovery[] } | null>(
+    null,
+  );
   const [form, setForm] = useState({
     title: "",
     location: "Remote",
@@ -34,7 +45,7 @@ export default function JobsPage() {
   }, []);
 
   async function createJob() {
-    await fetch("/api/v1/jobs", {
+    const res = await fetch("/api/v1/jobs", {
       method: "POST",
       headers: { ...authHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -44,9 +55,26 @@ export default function JobsPage() {
         requiredSkills: form.requiredSkills.split(",").map((s) => s.trim()).filter(Boolean),
       }),
     });
+    const data = await res.json();
+    if (data.id && Array.isArray(data.rediscovery)) {
+      setRediscovery({ jobId: data.id, matches: data.rediscovery });
+    }
     setOpen(false);
     setForm({ title: "", location: "Remote", description: "", requiredSkills: "TypeScript, React, SQL" });
     await load();
+  }
+
+  async function reengage() {
+    if (!rediscovery?.matches.length) return;
+    await fetch(`/api/v1/jobs/${rediscovery.jobId}/rediscovery`, {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        candidateIds: rediscovery.matches.slice(0, 8).map((m) => m.candidateId),
+        channel: "WHATSAPP",
+      }),
+    });
+    setRediscovery(null);
   }
 
   return (
@@ -58,6 +86,25 @@ export default function JobsPage() {
         </button>
       }
     >
+      {rediscovery ? (
+        <div className="card" style={{ padding: "1rem", marginBottom: "1rem" }}>
+          <strong>Talent rediscovery</strong>
+          <p className="muted">
+            {rediscovery.matches.length} past candidates match this new job. Launch a re-engagement campaign?
+          </p>
+          <ul style={{ marginTop: 0 }}>
+            {rediscovery.matches.slice(0, 5).map((m) => (
+              <li key={m.candidateId}>
+                {m.fullName} — {Math.round(m.matchScore * 100)}% ({m.matchExplanation})
+              </li>
+            ))}
+          </ul>
+          <button className="btn" onClick={reengage}>
+            Re-engage via WhatsApp
+          </button>
+        </div>
+      ) : null}
+
       <div className="card" style={{ overflow: "hidden" }}>
         <table className="table">
           <thead>

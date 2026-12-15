@@ -1,14 +1,27 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("recruiter@acme.com");
-  const [password, setPassword] = useState("Demo@12345");
+  const [password, setPassword] = useState("");
+  const [demoPassword, setDemoPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/v1/auth/demo-info")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.password) {
+          setDemoPassword(d.password);
+          setPassword(d.password);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -52,7 +65,10 @@ export default function LoginPage() {
           padding: "2.25rem",
         }}
       >
-        <p className="muted" style={{ margin: 0, letterSpacing: "0.08em", textTransform: "uppercase", fontSize: "0.75rem" }}>
+        <p
+          className="muted"
+          style={{ margin: 0, letterSpacing: "0.08em", textTransform: "uppercase", fontSize: "0.75rem" }}
+        >
           Recruiting platform
         </p>
         <h1 style={{ fontSize: "2.6rem", margin: "0.35rem 0 0.5rem", color: "var(--teal)" }}>
@@ -88,7 +104,9 @@ export default function LoginPage() {
             />
           </label>
           {error ? (
-            <p style={{ color: "var(--danger)", margin: 0, fontSize: "0.9rem" }}>{error}</p>
+            <p style={{ color: "var(--danger)", margin: 0, fontSize: "0.9rem" }}>
+              {error}
+            </p>
           ) : null}
           <button className="btn" type="submit" disabled={loading}>
             {loading ? "Signing in…" : "Sign in"}
@@ -106,10 +124,14 @@ export default function LoginPage() {
         >
           <strong style={{ display: "block", marginBottom: 6 }}>Demo credentials</strong>
           <p className="muted" style={{ margin: "0.2rem 0", fontSize: "0.9rem" }}>
-            recruiter@acme.com / Demo@12345
+            recruiter@acme.com
           </p>
           <p className="muted" style={{ margin: "0.2rem 0", fontSize: "0.9rem" }}>
-            admin@acme.com / Demo@12345
+            admin@acme.com
+          </p>
+          <p className="muted" style={{ margin: "0.45rem 0 0", fontSize: "0.85rem" }}>
+            Password (runtime-generated):{" "}
+            <code style={{ color: "var(--teal)" }}>{demoPassword || "loading…"}</code>
           </p>
         </div>
       </div>

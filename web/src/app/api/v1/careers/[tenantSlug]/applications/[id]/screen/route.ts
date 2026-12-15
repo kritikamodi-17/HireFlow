@@ -4,9 +4,10 @@ import { sql } from "@/lib/db";
 
 type Ctx = { params: Promise<{ tenantSlug: string; id: string }> };
 
-async function loadApp(tenantSlug: string, id: string) {
+async function loadApp(tenantSlug: string, id: string, token: string | null) {
   const tenants = await sql<{ id: string }>(`select id from tenants where slug = $1`, [tenantSlug]);
   if (!tenants[0]) return null;
+  if (!token) return null;
   const apps = await sql<{
     id: string;
     job_id: string;
@@ -14,19 +15,29 @@ async function loadApp(tenantSlug: string, id: string) {
     screening_answers: { q: string; a: string }[];
     screening_complete: boolean;
     stage: string;
+    access_token: string | null;
   }>(
-    `select id, job_id, tenant_id, screening_answers, screening_complete, stage
-     from applications where id = $1 and tenant_id = $2`,
-    [id, tenants[0].id],
+    `select id, job_id, tenant_id, screening_answers, screening_complete, stage, access_token
+     from applications where id = $1 and tenant_id = $2 and access_token = $3`,
+    [id, tenants[0].id, token],
   );
   return apps[0] ?? null;
+}
+
+function tokenFrom(req: NextRequest, body?: { token?: string }) {
+  return (
+    req.nextUrl.searchParams.get("token") ||
+    req.headers.get("x-application-token") ||
+    body?.token ||
+    null
+  );
 }
 
 export async function GET(req: NextRequest, ctx: Ctx) {
   return withPublic(req, async () => {
     const { tenantSlug, id } = await ctx.params;
-    const app = await loadApp(tenantSlug, id);
-    if (!app) return error("Not found", 404);
+    const app = await loadApp(tenantSlug, id, tokenFrom(req));
+    if (!app) return error("Not found or invalid access token", 404);
     const questions = await sql<{ question_order: number; prompt: string }>(
       `select question_order, prompt from screening_questions
        where job_id = $1 order by question_order`,
@@ -44,9 +55,9 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 export async function POST(req: NextRequest, ctx: Ctx) {
   return withPublic(req, async () => {
     const { tenantSlug, id } = await ctx.params;
-    const app = await loadApp(tenantSlug, id);
-    if (!app) return error("Not found", 404);
     const body = await req.json().catch(() => ({}));
+    const app = await loadApp(tenantSlug, id, tokenFrom(req, body));
+    if (!app) return error("Not found or invalid access token", 404);
     const answer = String(body.answer ?? "").trim();
     const question = String(body.question ?? "").trim();
     if (!answer || !question) return error("question and answer required");
@@ -74,7 +85,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       screeningComplete: complete,
       nextQuestion: next,
       interviewUrl: complete
-        ? `/careers/${tenantSlug}/applications/${app.id}/interview`
+        ? `/careers/${tenantSlug}/applications/${app.id}/interview?token=${app.access_token}`
         : null,
     });
   });
