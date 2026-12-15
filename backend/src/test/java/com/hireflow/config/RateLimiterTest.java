@@ -12,7 +12,7 @@ class RateLimiterTest {
 
     @Test
     void blocksAfterMaxMessages() {
-        CacheService cache = new CacheService();
+        CacheService cache = new InMemoryCacheService();
         RateLimiter limiter = new RateLimiter(cache, 3);
         assertTrue(limiter.tryAcquire(99L));
         assertTrue(limiter.tryAcquire(99L));
@@ -23,7 +23,7 @@ class RateLimiterTest {
 
     @Test
     void isolatesCandidates() {
-        CacheService cache = new CacheService();
+        CacheService cache = new InMemoryCacheService();
         RateLimiter limiter = new RateLimiter(cache, 1);
         assertTrue(limiter.tryAcquire(1L));
         assertFalse(limiter.tryAcquire(1L));
