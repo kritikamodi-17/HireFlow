@@ -18,13 +18,28 @@ export async function getOrCreateSetting(key: string, factory: () => string): Pr
 }
 
 export async function getJwtSecretBytes(): Promise<Uint8Array> {
+  const fromEnv =
+    process.env.HIREFLOW_JWT_SECRET?.trim() || process.env.JWT_SECRET?.trim() || "";
+  if (fromEnv.length >= 16) {
+    return new TextEncoder().encode(fromEnv);
+  }
   const secret = await getOrCreateSetting("jwt_signing_key", () => randomBytes(32).toString("hex"));
   return new TextEncoder().encode(secret);
 }
 
 export async function getDemoPassword(): Promise<string> {
+  const fromEnv = process.env.HIREFLOW_DEMO_PASSWORD?.trim() || "";
+  if (fromEnv.length >= 8) {
+    // Env wins: keep DB aligned so seed and login share the same hash.
+    await sql(
+      `insert into app_settings (key, value) values ($1,$2)
+       on conflict (key) do update set value = excluded.value, updated_at = now()`,
+      ["demo_password", fromEnv],
+    );
+    return fromEnv;
+  }
   return getOrCreateSetting("demo_password", () => {
-    // Local/demo only: generate a strong password; shown via authenticated-free demo-info after seed.
+    // Local/demo: generate a strong password; shown on the login page after seed.
     return `HF-${randomBytes(9).toString("base64url")}`;
   });
 }

@@ -1,14 +1,15 @@
 import { NextRequest } from "next/server";
 import { AuthError, requireUser } from "@/lib/auth";
-import { ensureSeeded } from "@/lib/db";
+import { ensureReady } from "@/lib/db";
 import { subscribeTenant } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
   try {
-    await ensureSeeded();
+    await ensureReady();
     // EventSource cannot set Authorization headers — allow token query for SSE only.
     const q = req.nextUrl.searchParams.get("access_token");
     const authedReq =

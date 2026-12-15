@@ -3,7 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 import { getJwtSecretBytes } from "./crypto-secret";
-import { sql, ensureSeeded } from "./db";
+import { sql, ensureReady } from "./db";
 
 const COOKIE = "hireflow_token";
 
@@ -56,7 +56,7 @@ export async function verifyToken(token: string): Promise<AuthUser | null> {
 }
 
 export async function getUserFromRequest(req: NextRequest): Promise<AuthUser | null> {
-  await ensureSeeded();
+  await ensureReady();
   const header = req.headers.get("authorization");
   const bearer = header?.startsWith("Bearer ") ? header.slice(7) : null;
   const cookieStore = await cookies();

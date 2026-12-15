@@ -1,7 +1,16 @@
 import { hashPassword } from "./auth";
 import { getDemoPassword } from "./crypto-secret";
+import { hasManagedPostgres, isVercelRuntime } from "./database-url";
 import { sql } from "./db";
 import { embedText, extractSkills, scoreMatch } from "./matching";
+
+/** Full seed locally / with Neon; leaner seed for ephemeral PGlite on Vercel cold starts. */
+function candidateSeedCount(): number {
+  const override = Number(process.env.HIREFLOW_SEED_CANDIDATES ?? "");
+  if (Number.isFinite(override) && override > 0) return Math.min(Math.floor(override), 500);
+  if (isVercelRuntime() && !hasManagedPostgres()) return 80;
+  return 500;
+}
 
 const FIRST = [
   "Ava", "Noah", "Mia", "Liam", "Zoe", "Ethan", "Ivy", "Owen", "Luna", "Kai",
@@ -141,10 +150,12 @@ Ideal candidates bring strong communication, ownership, and production experienc
     }
   }
 
-  // ~500 candidates, mostly acme
+  // Candidates (full ~500 with managed Postgres; leaner on ephemeral Vercel PGlite)
+  const totalCandidates = candidateSeedCount();
+  const acmeShare = Math.floor(totalCandidates * 0.72);
   const candidateIds: { id: string; tenant_id: string; email: string; skills: string[]; resume: string; name: string }[] = [];
-  for (let i = 0; i < 500; i++) {
-    const tenant_id = i < 360 ? acme : tenantIds[1 + (i % 2)];
+  for (let i = 0; i < totalCandidates; i++) {
+    const tenant_id = i < acmeShare ? acme : tenantIds[1 + (i % 2)];
     const first = pick(FIRST, i);
     const last = pick(LAST, Math.floor(i / FIRST.length));
     const name = `${first} ${last}`;
@@ -172,10 +183,11 @@ Ideal candidates bring strong communication, ownership, and production experienc
   // Applications across stages for acme jobs
   const acmeJobs = jobs.filter((j) => j.tenant_id === acme);
   const acmeCandidates = candidateIds.filter((c) => c.tenant_id === acme);
+  const perJob = Math.max(6, Math.floor(acmeCandidates.length / Math.max(acmeJobs.length, 1)));
   let appCount = 0;
   for (let j = 0; j < acmeJobs.length; j++) {
     const job = acmeJobs[j];
-    const batch = acmeCandidates.slice(j * 25, j * 25 + 28);
+    const batch = acmeCandidates.slice(j * perJob, j * perJob + perJob + 2);
     for (let k = 0; k < batch.length; k++) {
       const cand = batch[k];
       const { score, explanation } = scoreMatch(

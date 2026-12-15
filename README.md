@@ -198,6 +198,50 @@ Seed size: **3 tenants**, **~20 jobs**, **~500 candidates**.
 
 ---
 
+## Deploy on Vercel (free Hobby demo)
+
+The public demo is the Next.js app in `web/`. It runs on Vercel serverless with either **Neon Postgres** (recommended) or **PGlite under `/tmp`** (no DB env required).
+
+### Dashboard settings
+
+| Setting | Value |
+|---------|--------|
+| Framework Preset | **Next.js** |
+| Root Directory | **`web`** |
+| Install Command | `npm ci` (default from `web/vercel.json`) |
+| Build Command | `npm run build` |
+| Output | Next.js default (do not set a static output directory) |
+
+Import https://github.com/kritikamodi-17/HireFlow → set Root Directory to `web` → Deploy.
+
+### Environment variables
+
+| Name | Required? | Purpose |
+|------|-----------|---------|
+| `DATABASE_URL` or `POSTGRES_URL` | Optional | Managed Postgres (Neon / Vercel Storage). Either name works. |
+| `DATABASE_URL_UNPOOLED` or `POSTGRES_URL_NON_POOLING` | Optional | Prefer for migrations (Neon non-pooling). |
+| `HIREFLOW_JWT_SECRET` or `JWT_SECRET` | Optional | JWT signing (≥16 chars). If unset, a key is generated and stored in `app_settings`. |
+| `HIREFLOW_DEMO_PASSWORD` | Optional | Stable demo password (≥8 chars). If unset, generated at seed and shown on `/login`. |
+| `HIREFLOW_SEED_CANDIDATES` | Optional | Override seed size (default 500 with Postgres; 80 on Vercel PGlite). |
+| `PGLITE_DATA_DIR` | Optional | Override PGlite path (default `/tmp/hireflow-pglite` on Vercel). |
+
+**No env vars are required for a working demo.** Without a DB URL the app uses PGlite on `/tmp`, migrates + seeds on cold start, and shows demo credentials on the login page (one-click login).
+
+### Neon (recommended for a shared public demo)
+
+1. In the Vercel project: **Storage → Create Database → Neon Postgres** (Hobby).
+2. Vercel injects `DATABASE_URL` / `POSTGRES_URL` (and often unpooled variants).
+3. Redeploy. On first request the app applies SQL migrations and seeds demo data idempotently (`schema_migrations` + empty-`tenants` gate).
+
+### Behavior notes
+
+- Build does **not** require a live database (migrate is best-effort in `postbuild` and retries at runtime).
+- JWT / demo password secrets are generated at runtime when not provided via env (never commit `.env`).
+- PGlite `/tmp` data is **per serverless instance** and ephemeral — fine for a click-through demo; use Neon if multiple visitors should share one dataset.
+- Login page always shows demo emails + runtime password and a **One-click demo login** button.
+
+---
+
 ## Tests & CI
 
 ```bash

@@ -1,10 +1,12 @@
 import { NextRequest } from "next/server";
 import { COOKIE, findUserByEmail, signToken, verifyPassword } from "@/lib/auth";
-import { ensureSeeded } from "@/lib/db";
+import { ensureReady } from "@/lib/db";
 import { error, json } from "@/lib/api";
 
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
-  await ensureSeeded();
+  await ensureReady();
   const body = await req.json().catch(() => ({}));
   const email = String(body.email ?? "");
   const password = String(body.password ?? "");

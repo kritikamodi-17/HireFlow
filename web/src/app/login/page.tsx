@@ -10,28 +10,36 @@ export default function LoginPage() {
   const [demoPassword, setDemoPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     fetch("/api/v1/auth/demo-info")
       .then((r) => r.json())
       .then((d) => {
+        if (cancelled) return;
         if (d.password) {
           setDemoPassword(d.password);
           setPassword(d.password);
         }
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setDemoLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function signIn(nextEmail: string, nextPassword: string) {
     setLoading(true);
     setError("");
     try {
       const res = await fetch("/api/v1/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: nextEmail, password: nextPassword }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -47,6 +55,22 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    await signIn(email, password);
+  }
+
+  async function loginWithDemo() {
+    const pwd = demoPassword || password;
+    setEmail("recruiter@acme.com");
+    if (pwd) setPassword(pwd);
+    if (!pwd) {
+      setError("Demo password still loading — try again in a moment");
+      return;
+    }
+    await signIn("recruiter@acme.com", pwd);
   }
 
   return (
@@ -111,6 +135,14 @@ export default function LoginPage() {
           <button className="btn" type="submit" disabled={loading}>
             {loading ? "Signing in…" : "Sign in"}
           </button>
+          <button
+            className="btn secondary"
+            type="button"
+            disabled={loading || demoLoading || !demoPassword}
+            onClick={() => void loginWithDemo()}
+          >
+            {demoLoading ? "Preparing demo…" : "One-click demo login"}
+          </button>
         </form>
 
         <div
@@ -132,6 +164,9 @@ export default function LoginPage() {
           <p className="muted" style={{ margin: "0.45rem 0 0", fontSize: "0.85rem" }}>
             Password (runtime-generated):{" "}
             <code style={{ color: "var(--teal)" }}>{demoPassword || "loading…"}</code>
+          </p>
+          <p className="muted" style={{ margin: "0.55rem 0 0", fontSize: "0.8rem" }}>
+            Use the one-click button above — no typing required.
           </p>
         </div>
       </div>

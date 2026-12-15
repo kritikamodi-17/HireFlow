@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AuthError, requireUser, AuthUser } from "./auth";
-import { ensureSeeded } from "./db";
+import { ensureReady } from "./db";
 import { ensureEventHandlers } from "./event-bus";
 import { rateLimit } from "./rate-limit";
 
@@ -17,7 +17,7 @@ export async function withAuth(
   handler: (user: AuthUser, req: NextRequest) => Promise<NextResponse>,
 ) {
   try {
-    await ensureSeeded();
+    await ensureReady();
     ensureEventHandlers();
     const ip = req.headers.get("x-forwarded-for") ?? "local";
     const limited = rateLimit(`api:${ip}`, 120, 60_000);
@@ -36,7 +36,7 @@ export async function withPublic(
   handler: (req: NextRequest) => Promise<NextResponse>,
 ) {
   try {
-    await ensureSeeded();
+    await ensureReady();
     ensureEventHandlers();
     const ip = req.headers.get("x-forwarded-for") ?? "local";
     const limited = rateLimit(`public:${ip}`, 180, 60_000);
