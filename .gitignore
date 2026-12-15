@@ -1,0 +1,46 @@
+# Java / Maven
+backend/target/
+**/.mvn/wrapper/maven-wrapper.jar
+*.class
+*.jar
+*.war
+*.iml
+.idea/
+*.ipr
+*.iws
+
+# Node
+node_modules/
+.next/
+out/
+dist/
+build/
+.pglite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+.pnpm-store/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# OS / IDE
+.DS_Store
+.vscode/
+.cursor/
+*.swp
+*.log
+
+# Test / coverage
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+
+# Docker
+mysql_data/
+
+# Screenshots temp
+.screenshots-tmp/
