@@ -1,0 +1,65 @@
+import { NextRequest } from "next/server";
+import { error, json, withAuth } from "@/lib/api";
+import { sql } from "@/lib/db";
+import { queueCampaignMessages } from "@/lib/event-bus";
+
+export async function GET(req: NextRequest) {
+  return withAuth(req, async (user) => {
+    const rows = await sql(
+      `select c.*,
+              (select count(*) from campaign_recipients r where r.campaign_id = c.id) as recipient_count,
+              (select count(*) from message_logs m where m.campaign_id = c.id) as message_count
+       from campaigns c
+       where c.tenant_id = $1
+       order by c.created_at desc`,
+      [user.tenant_id],
+    );
+    return json(rows);
+  });
+}
+
+export async function POST(req: NextRequest) {
+  return withAuth(req, async (user) => {
+    const body = await req.json().catch(() => ({}));
+    const name = String(body.name ?? "").trim();
+    const channel = String(body.channel ?? "EMAIL").toUpperCase();
+    const templateBody = String(body.templateBody ?? body.template_body ?? "").trim();
+    const jobId = body.jobId ? String(body.jobId) : null;
+    const candidateIds: string[] = Array.isArray(body.candidateIds)
+      ? body.candidateIds.map(String)
+      : [];
+    if (!name || !templateBody) return error("name and templateBody required");
+    if (channel !== "SMS" && channel !== "EMAIL") return error("channel must be SMS or EMAIL");
+    if (candidateIds.length === 0) return error("Select at least one candidate");
+
+    const rows = await sql<{ id: string }>(
+      `insert into campaigns (tenant_id, job_id, name, channel, template_body, status, created_by)
+       values ($1,$2,$3,$4,$5,'DRAFT',$6) returning id`,
+      [user.tenant_id, jobId, name, channel, templateBody, user.id],
+    );
+    const campaignId = rows[0].id;
+
+    for (const candidateId of candidateIds) {
+      const app = jobId
+        ? await sql<{ id: string }>(
+            `select id from applications where job_id = $1 and candidate_id = $2 and tenant_id = $3 limit 1`,
+            [jobId, candidateId, user.tenant_id],
+          )
+        : [];
+      await sql(
+        `insert into campaign_recipients (tenant_id, campaign_id, candidate_id, application_id)
+         values ($1,$2,$3,$4)
+         on conflict (campaign_id, candidate_id) do nothing`,
+        [user.tenant_id, campaignId, candidateId, app[0]?.id ?? null],
+      );
+    }
+
+    if (body.sendImmediately !== false) {
+      await queueCampaignMessages(campaignId);
+      await sql(`update campaigns set status = 'COMPLETED' where id = $1`, [campaignId]);
+    }
+
+    const created = await sql(`select * from campaigns where id = $1`, [campaignId]);
+    return json(created[0], 201);
+  });
+}
