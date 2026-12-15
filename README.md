@@ -237,7 +237,7 @@ Import https://github.com/kritikamodi-17/HireFlow → set Root Directory to `web
 
 - Build does **not** require a live database (migrate is best-effort in `postbuild` and retries at runtime).
 - JWT / demo password secrets are generated at runtime when not provided via env (never commit `.env`).
-- PGlite `/tmp` data is **per serverless instance** and ephemeral — fine for a click-through demo; use Neon if multiple visitors should share one dataset.
+- PGlite `/tmp` data is **per serverless instance** and ephemeral — seed uses **deterministic UUID v5 IDs** so JWTs from one isolate still see jobs/candidates on another; writes may still reset. Use Neon for durable shared data.
 - Login page always shows demo emails + runtime password and a **One-click demo login** button.
 
 ---

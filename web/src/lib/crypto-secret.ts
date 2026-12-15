@@ -1,4 +1,6 @@
 import { createHash, randomBytes, createHmac, timingSafeEqual } from "node:crypto";
+import { hasManagedPostgres } from "./database-url";
+import { EPHEMERAL_DEMO_PASSWORD, EPHEMERAL_JWT_SECRET } from "./deterministic";
 import { sql } from "./db";
 
 /** Runtime signing material persisted in app_settings — never a shipped literal. */
@@ -21,7 +23,12 @@ export async function getJwtSecretBytes(): Promise<Uint8Array> {
   const fromEnv =
     process.env.HIREFLOW_JWT_SECRET?.trim() || process.env.JWT_SECRET?.trim() || "";
   if (fromEnv.length >= 16) {
+    // Env always wins — never fall through to a per-instance generated secret.
     return new TextEncoder().encode(fromEnv);
+  }
+  // Ephemeral /tmp PGlite demos: shared constant so every serverless isolate verifies the same JWTs.
+  if (!hasManagedPostgres()) {
+    return new TextEncoder().encode(EPHEMERAL_JWT_SECRET);
   }
   const secret = await getOrCreateSetting("jwt_signing_key", () => randomBytes(32).toString("hex"));
   return new TextEncoder().encode(secret);
@@ -38,8 +45,15 @@ export async function getDemoPassword(): Promise<string> {
     );
     return fromEnv;
   }
+  if (!hasManagedPostgres()) {
+    await sql(
+      `insert into app_settings (key, value) values ($1,$2)
+       on conflict (key) do update set value = excluded.value, updated_at = now()`,
+      ["demo_password", EPHEMERAL_DEMO_PASSWORD],
+    );
+    return EPHEMERAL_DEMO_PASSWORD;
+  }
   return getOrCreateSetting("demo_password", () => {
-    // Local/demo: generate a strong password; shown on the login page after seed.
     return `HF-${randomBytes(9).toString("base64url")}`;
   });
 }

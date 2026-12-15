@@ -38,3 +38,8 @@ export function isProductionBuild(): boolean {
     process.env.NEXT_PHASE === "phase-production-build"
   );
 }
+
+/** True when running without managed Postgres (PGlite /tmp demo). */
+export function isEphemeralDemo(): boolean {
+  return !hasManagedPostgres();
+}
