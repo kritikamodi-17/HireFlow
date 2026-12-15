@@ -16,8 +16,10 @@ Recruiting automation is an event-heavy, multi-tenant domain. HireFlow focuses o
 
 ## Live demo
 
-> **Hosted demo (Grok Build):** published from `web/` — see the publish card / live URL in the agent summary.  
-> Uses the **embedded data plane** (PGlite/Postgres + in-memory event bus + in-memory rate limits). Same product flows as the Spring stack.
+> **Hosted demo (Grok Build):** the `web/` app is proposed for publish as **hireflow**.  
+> Confirm with **Publish** on the in-chat publish card (accept publishing terms there if prompted).  
+> Uses the **embedded data plane** (PGlite/Postgres + in-memory event bus + in-memory rate limits) — same product flows as the Spring stack.  
+> Access follows your Cursor team settings (private/team sign-in). Share the live app with reviewers from the app’s access controls after publish.
 
 **Demo login (shown on the login page):**
 
