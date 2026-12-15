@@ -1,0 +1,50 @@
+spring:
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:hireflow}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: ${MYSQL_USER:hireflow}
+    password: ${MYSQL_PASSWORD:hireflow}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    database-platform: org.hibernate.dialect.MySQLDialect
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      group-id: hireflow
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+    listener:
+      ack-mode: record
+  cache:
+    type: redis
+
+# Kafka retries + Dead Letter Topic (DLT) configuration:
+# - DefaultErrorHandler with FixedBackOff (3 attempts, 1s interval)
+# - Failed records published to <topic>.DLT (e.g. message-requested.DLT)
+# - See KafkaConfig for DefaultErrorHandler + DeadLetterPublishingRecoverer wiring
+hireflow:
+  events:
+    mode: kafka
+  cache:
+    mode: redis
+  kafka:
+    topics:
+      - candidate-applied
+      - message-requested
+      - message-sent
+      - reply-received
+      - application-stage-changed
+    retry-attempts: 3
+    retry-interval-ms: 1000
+  seed:
+    enabled: true

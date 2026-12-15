@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: hireflow-backend
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+server:
+  port: 8080
+
+hireflow:
+  jwt:
+    secret: ${HIREFLOW_JWT_SECRET:hireflow-dev-secret-key-change-me-in-production-32bytes}
+    expiration-ms: 86400000
+  messaging:
+    max-per-candidate-per-hour: 5
+  seed:
+    enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    com.hireflow: INFO
